@@ -1,8 +1,4 @@
 Orion-OSDI22/
 .venv/
 .aws-sam/
-Orion-OSDI22/
-__pycache__/
-*.csv
-.venv/
 __pycache__/

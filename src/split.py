@@ -13,7 +13,14 @@ def handler(event, context):
     video_s = float(event["video_seconds"])
     n = int(event["chunks"])
     # Synthetic work: 0.5 s base + 0.03 s per second of video, plus noise.
-    time.sleep(0.5 + 0.03 * video_s + random.uniform(0, 0.2))
+        # Synthetic work: 0.5 s base + 0.03 s per second of video.
+    # Noise matches ORION's profiled Split times: about +-10% for the same input,
+    # plus a rare 1.5-2x slow run.
+    work = 0.5 + 0.03 * video_s
+    work *= random.lognormvariate(0, 0.10)
+    if random.random() < 0.02:
+        work *= random.uniform(1.5, 2.0)
+    time.sleep(work)
 
     chunks = [{"chunk_id": i, "chunk_seconds": video_s / n} for i in range(n)]
     return {"chunks": chunks, "timing": end(rec)}
