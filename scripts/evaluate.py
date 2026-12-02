@@ -64,7 +64,7 @@ def measure(run, policy, dag_input, output, e2e_ms):
     }
 
 
-def run_all(policies, inputs, out_csv, resume):
+def run_all(policies, inputs, out_csv, resume, mode="local"):
     done = set()
     if resume and os.path.exists(out_csv):
         with open(out_csv) as f:
@@ -74,7 +74,11 @@ def run_all(policies, inputs, out_csv, resume):
         os.remove(out_csv)
 
     new_file = not os.path.exists(out_csv)
-    rt = LocalLambda()
+    if mode == "cloud":
+        from cloud.runtime import CloudLambda
+        rt = CloudLambda()
+    else:
+        rt = LocalLambda()
     try:
         with open(out_csv, "a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS)
@@ -195,6 +199,7 @@ def main():
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--policies", help="comma-separated names to run (default: all)")
     parser.add_argument("--resume", action="store_true", help="skip results already saved")
+    parser.add_argument("--mode", choices=["local", "cloud"], default="local", help="local emulator or the real AWS Lambda functions")
     parser.add_argument("--summary-only", action="store_true", help="just re-summarize the CSV")
     parser.add_argument("--out-dir", default=os.path.join(ROOT, "results"))
     args = parser.parse_args()
@@ -208,7 +213,7 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     out_csv = os.path.join(args.out_dir, "evaluation.csv")
     if not args.summary_only:
-        run_all(policies, make_inputs(args.runs, args.seed), out_csv, args.resume)
+        run_all(policies, make_inputs(args.runs, args.seed), out_csv, args.resume, args.mode)
 
     summary = summarize(load_rows(out_csv), names)
     print_summary(summary)
