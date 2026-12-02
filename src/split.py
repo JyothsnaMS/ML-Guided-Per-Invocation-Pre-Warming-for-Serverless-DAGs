@@ -1,8 +1,7 @@
-"""Stage 1: split a video into chunks. Synthetic: work time grows with video length."""
-import random
 import time
 
 from common import begin, end, is_warmup, warmup_response
+from workload import chunk_seed, rng_for, split_seconds
 
 
 def handler(event, context):
@@ -12,15 +11,13 @@ def handler(event, context):
 
     video_s = float(event["video_seconds"])
     n = int(event["chunks"])
-    # Synthetic work: 0.5 s base + 0.03 s per second of video, plus noise.
-        # Synthetic work: 0.5 s base + 0.03 s per second of video.
-    # Noise matches ORION's profiled Split times: about +-10% for the same input,
-    # plus a rare 1.5-2x slow run.
-    work = 0.5 + 0.03 * video_s
-    work *= random.lognormvariate(0, 0.10)
-    if random.random() < 0.02:
-        work *= random.uniform(1.5, 2.0)
-    time.sleep(work)
+    seed = event.get("seed")
+    time.sleep(split_seconds(video_s, rng_for(seed, "split")))
 
-    chunks = [{"chunk_id": i, "chunk_seconds": video_s / n} for i in range(n)]
+    chunks = []
+    for i in range(n):
+        chunk = {"chunk_id": i, "chunk_seconds": video_s / n}
+        if seed is not None:
+            chunk["seed"] = chunk_seed(seed, i)
+        chunks.append(chunk)
     return {"chunks": chunks, "timing": end(rec)}

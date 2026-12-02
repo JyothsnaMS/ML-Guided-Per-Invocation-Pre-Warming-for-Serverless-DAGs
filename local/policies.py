@@ -1,17 +1,21 @@
-"""Decides when to warm up Extract and Classify for one video."""
 import csv
 import json
 import os
 import statistics
+import sys
 
 import lightgbm as lgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "results")
 MODELS = os.path.join(ROOT, "models")
+sys.path.insert(0, os.path.join(ROOT, "src"))
 
-INIT_EXTRACT_S = 0.35    # matches time.sleep(0.35) in src/extract.py
-INIT_CLASSIFY_S = 4.615  # matches MODEL_LOAD_S in src/classify.py
+from workload import (CLASSIFY_INIT_S, EXTRACT_INIT_S, chunk_seed,
+                      extract_seconds, rng_for, split_seconds)
+
+INIT_EXTRACT_S = EXTRACT_INIT_S
+INIT_CLASSIFY_S = CLASSIFY_INIT_S
 
 
 class NoWarmup:
@@ -21,8 +25,14 @@ class NoWarmup:
         return None
 
 
+class ZeroDelay:
+    name = "zero-delay"
+
+    def plan(self, dag_input):
+        return 0.0, 0.0
+
+
 class OrionPolicy:
-    """The same two timers for every video."""
     name = "orion"
 
     def __init__(self):
@@ -34,8 +44,23 @@ class OrionPolicy:
         return self.delays
 
 
+class OraclePolicy:
+    name = "oracle"
+
+    def plan(self, dag_input):
+        seed = dag_input.get("seed")
+        if seed is None:
+            raise ValueError("The oracle needs a per-video 'seed' (evaluate.py adds one).")
+        video_s = float(dag_input["video_seconds"])
+        n = int(dag_input["chunks"])
+        split_s = split_seconds(video_s, rng_for(seed, "split"))
+        extract_s = max(extract_seconds(video_s / n, rng_for(chunk_seed(seed, i), "extract"))
+                        for i in range(n))
+        return (max(0.0, split_s - INIT_EXTRACT_S),
+                max(0.0, split_s + extract_s - INIT_CLASSIFY_S))
+
+
 class MLPolicy:
-    """Predicts this video's Split time, then starts warming so containers are ready on time."""
 
     def __init__(self, name, model_file, offset_ms, extract_ms):
         self.name = name
@@ -52,16 +77,15 @@ class MLPolicy:
 
 
 def typical_extract_ms():
-    """The median slowest-Extract time from the profiling runs."""
     with open(os.path.join(RESULTS, "profiles.csv")) as f:
         return statistics.median(float(row["extract_max_ms"]) for row in csv.DictReader(f))
 
 
-def build_policies(taus=(0.1, 0.3, 0.5, 0.9)):
+def build_policies(taus=(0.1, 0.3, 0.5, 0.7, 0.9)):
     extract_ms = typical_extract_ms()
     with open(os.path.join(MODELS, "split_offsets.json")) as f:
         offsets = json.load(f)
-    policies = [NoWarmup(), OrionPolicy()]
+    policies = [NoWarmup(), ZeroDelay(), OrionPolicy(), OraclePolicy()]
     policies.append(MLPolicy("ml mean", os.path.join(MODELS, "split_mean.txt"), 0.0, extract_ms))
     for tau in taus:
         policies.append(MLPolicy(f"ml q{tau}", os.path.join(MODELS, f"split_q{tau}.txt"),

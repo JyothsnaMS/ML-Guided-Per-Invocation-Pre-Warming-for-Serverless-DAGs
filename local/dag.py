@@ -74,10 +74,10 @@ def run_dag(rt, dag_input, policy=None):
         use_warmup(extract_warmup)
         extract = rt.invoke("orion-extract", chunk)
         use_warmup(classify_warmup)
-        classify = rt.invoke("orion-classify", {
-            "chunk_id": chunk["chunk_id"],
-            "frames": extract["frames"],
-        })
+        payload = {"chunk_id": chunk["chunk_id"], "frames": extract["frames"]}
+        if "seed" in chunk:
+            payload["seed"] = chunk["seed"]
+        classify = rt.invoke("orion-classify", payload)
         return {**chunk, "extract": extract, "classify": classify}
 
     split = rt.invoke("orion-split", dag_input)

@@ -1,14 +1,15 @@
-"""Stage 2: extract frames from one chunk. Synthetic: time grows with chunk length."""
-import random
 import time
 
-time.sleep(0.35)
+from workload import EXTRACT_INIT_S, FRAMES_PER_CHUNK, extract_seconds, rng_for
+
+time.sleep(EXTRACT_INIT_S)
 
 from common import begin, end, is_warmup, warmup_response
+
 
 def handler(event, context):
     if is_warmup(event):
         return warmup_response("extract", event)
     rec = begin("extract")
-    time.sleep(0.1 + 0.02 * float(event["chunk_seconds"]) + random.uniform(0, 0.1))
-    return {"chunk_id": event["chunk_id"], "frames": 10, "timing": end(rec)}
+    time.sleep(extract_seconds(float(event["chunk_seconds"]), rng_for(event.get("seed"), "extract")))
+    return {"chunk_id": event["chunk_id"], "frames": FRAMES_PER_CHUNK, "timing": end(rec)}

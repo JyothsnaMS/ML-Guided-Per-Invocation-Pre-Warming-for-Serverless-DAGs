@@ -1,8 +1,3 @@
-"""Compares no warm-up, ORION, and ML on the same videos, starting cold every time.
-
-Usage: python scripts/evaluate.py --runs 50
-Saves results/evaluation.csv and results/fig_evaluation.png
-"""
 import argparse
 import csv
 import os
@@ -13,108 +8,214 @@ import matplotlib
 import numpy as np
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from local.dag import run_dag  # noqa: E402
-from local.policies import build_policies  # noqa: E402
-from local.runtime import LocalLambda  # noqa: E402
+from local.dag import HOLD_S, run_dag
+from local.policies import INIT_CLASSIFY_S, INIT_EXTRACT_S, build_policies
+from local.runtime import LocalLambda
 
-FIELDS = ["run", "policy", "video_seconds", "chunks", "e2e_ms",
-          "cold_calls", "idle_ms", "wait_ms"]
+PRICE_PER_GB_S = 0.0000166667
+PRICE_PER_REQUEST = 0.20 / 1_000_000
+MEMORY_GB = 1.0
+
+FIELDS = ["run", "policy", "video_seconds", "chunks", "seed", "e2e_ms", "split_ms", "busy_ms",
+          "calls", "cold_calls", "warmup_calls", "idle_ms", "wait_ms",
+          "billed_ms", "requests", "cost_usd", "occupied_gb_s"]
 
 
-def run_all(policies, runs, seed):
+def make_inputs(runs, seed):
     rng = random.Random(seed)
+    return [{"video_seconds": rng.randint(10, 180), "chunks": rng.choice([2, 3, 4]),
+             "seed": seed * 100_000 + run} for run in range(runs)]
+
+
+def measure(run, policy, dag_input, output, e2e_ms):
+    n = int(dag_input["chunks"])
+    timings = [chunk[stage]["timing"] for chunk in output["chunk_results"]
+               for stage in ("extract", "classify")]
+    split_ms = output["split"]["timing"]["duration_ms"]
+    busy_ms = sum(t["duration_ms"] for t in timings)
+    warmup_calls = 0 if policy.plan(dag_input) is None else 2 * n
+    init_ms = n * (INIT_EXTRACT_S + INIT_CLASSIFY_S) * 1000
+    billed_ms = split_ms + busy_ms + init_ms + warmup_calls * HOLD_S * 1000
+    requests = 1 + 2 * n + warmup_calls
+    idle_ms = output["warmup_idle_ms"]
+    return {
+        "run": run,
+        "policy": policy.name,
+        "video_seconds": dag_input["video_seconds"],
+        "chunks": n,
+        "seed": dag_input["seed"],
+        "e2e_ms": round(e2e_ms),
+        "split_ms": split_ms,
+        "busy_ms": busy_ms,
+        "calls": len(timings),
+        "cold_calls": sum(t["cold"] for t in timings),
+        "warmup_calls": warmup_calls,
+        "idle_ms": round(idle_ms),
+        "wait_ms": round(output["warmup_wait_ms"]),
+        "billed_ms": round(billed_ms),
+        "requests": requests,
+        "cost_usd": billed_ms / 1000 * MEMORY_GB * PRICE_PER_GB_S + requests * PRICE_PER_REQUEST,
+        "occupied_gb_s": (billed_ms + idle_ms) / 1000 * MEMORY_GB,
+    }
+
+
+def run_all(policies, inputs, out_csv, resume):
+    done = set()
+    if resume and os.path.exists(out_csv):
+        with open(out_csv) as f:
+            done = {(int(r["run"]), r["policy"]) for r in csv.DictReader(f)}
+        print(f"Resuming: {len(done)} (video, policy) results already saved")
+    elif os.path.exists(out_csv):
+        os.remove(out_csv)
+
+    new_file = not os.path.exists(out_csv)
     rt = LocalLambda()
-    rows = []
     try:
-        for run in range(runs):
-            dag_input = {"video_seconds": rng.randint(10, 180), "chunks": rng.choice([2, 3, 4])}
-            for policy in policies:
-                rt.reset()
-                output, e2e_ms = run_dag(rt, dag_input, policy)
-                timings = [chunk[stage]["timing"] for chunk in output["chunk_results"]
-                           for stage in ("extract", "classify")]
-                rows.append({
-                    "run": run,
-                    "policy": policy.name,
-                    "video_seconds": dag_input["video_seconds"],
-                    "chunks": dag_input["chunks"],
-                    "e2e_ms": round(e2e_ms),
-                    "cold_calls": sum(t["cold"] for t in timings),
-                    "idle_ms": round(output["warmup_idle_ms"]),
-                    "wait_ms": round(output["warmup_wait_ms"]),
-                })
-            print(f"Finished video {run + 1} of {runs}", flush=True)
+        with open(out_csv, "a", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=FIELDS)
+            if new_file:
+                writer.writeheader()
+            for run, dag_input in enumerate(inputs):
+                todo = [p for p in policies if (run, p.name) not in done]
+                for policy in todo:
+                    rt.reset()
+                    output, e2e_ms = run_dag(rt, dict(dag_input), policy)
+                    writer.writerow(measure(run, policy, dag_input, output, e2e_ms))
+                f.flush()
+                if todo:
+                    print(f"Finished video {run + 1} of {len(inputs)}", flush=True)
     finally:
         rt.reset()
+
+
+def load_rows(path):
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in FIELDS:
+            if k != "policy":
+                r[k] = float(r[k])
     return rows
 
 
-def summarize(rows, policies):
+def p95_diff_ci(rows, policy, baseline="orion", reps=2000, seed=0):
+    a = {r["run"]: r["e2e_ms"] for r in rows if r["policy"] == policy}
+    b = {r["run"]: r["e2e_ms"] for r in rows if r["policy"] == baseline}
+    runs = sorted(set(a) & set(b))
+    if not runs or policy == baseline:
+        return None
+    x = np.array([a[r] for r in runs]) / 1000
+    y = np.array([b[r] for r in runs]) / 1000
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(runs), (reps, len(runs)))
+    diffs = np.percentile(x[idx], 95, axis=1) - np.percentile(y[idx], 95, axis=1)
+    return float(np.percentile(diffs, 2.5)), float(np.percentile(diffs, 97.5))
+
+
+def summarize(rows, names):
     summary = []
-    for policy in policies:
-        mine = [row for row in rows if row["policy"] == policy.name]
-        e2e = [row["e2e_ms"] / 1000 for row in mine]
+    for name in names:
+        mine = [r for r in rows if r["policy"] == name]
+        if not mine:
+            continue
+        e2e = np.array([r["e2e_ms"] for r in mine]) / 1000
+        busy = sum(r["busy_ms"] for r in mine)
+        idle = sum(r["idle_ms"] for r in mine)
+        ci = p95_diff_ci(rows, name)
         summary.append({
-            "policy": policy.name,
-            "p50": float(np.percentile(e2e, 50)),
-            "p95": float(np.percentile(e2e, 95)),
-            "cold": float(np.mean([row["cold_calls"] for row in mine])),
-            "idle": float(np.mean([row["idle_ms"] for row in mine])) / 1000,
-            "wait": float(np.mean([row["wait_ms"] for row in mine])) / 1000,
+            "policy": name,
+            "videos": len(mine),
+            "p50_s": float(np.percentile(e2e, 50)),
+            "p95_s": float(np.percentile(e2e, 95)),
+            "mean_s": float(np.mean(e2e)),
+            "p95_vs_orion_ci_low_s": ci[0] if ci else "",
+            "p95_vs_orion_ci_high_s": ci[1] if ci else "",
+            "cold_start_rate": sum(r["cold_calls"] for r in mine) / sum(r["calls"] for r in mine),
+            "idle_s_per_video": idle / len(mine) / 1000,
+            "wait_s_per_video": sum(r["wait_ms"] for r in mine) / len(mine) / 1000,
+            "utilization": busy / (busy + idle),
+            "cost_usd_per_1k_runs": 1000 * float(np.mean([r["cost_usd"] for r in mine])),
+            "occupied_gb_s_per_run": float(np.mean([r["occupied_gb_s"] for r in mine])),
         })
     return summary
 
 
+def print_summary(summary):
+    print(f"\n{'policy':<11}{'P50 s':>7}{'P95 s':>7}{'P95 vs ORION (95% CI)':>24}{'cold %':>8}"
+          f"{'idle s':>8}{'wait s':>8}{'util':>7}{'$/1k':>8}{'GB-s':>7}")
+    for s in summary:
+        ci = (f"[{s['p95_vs_orion_ci_low_s']:+.2f}, {s['p95_vs_orion_ci_high_s']:+.2f}]"
+              if s["p95_vs_orion_ci_low_s"] != "" else "")
+        print(f"{s['policy']:<11}{s['p50_s']:>7.2f}{s['p95_s']:>7.2f}{ci:>24}"
+              f"{100 * s['cold_start_rate']:>7.0f}%{s['idle_s_per_video']:>8.2f}"
+              f"{s['wait_s_per_video']:>8.2f}{s['utilization']:>7.2f}"
+              f"{s['cost_usd_per_1k_runs']:>8.3f}{s['occupied_gb_s_per_run']:>7.1f}")
+    print("CI: if it contains 0, the P95 gap vs ORION could be noise. "
+          "$/1k = Lambda bill per 1,000 runs (idle not billed). "
+          "GB-s = memory held per run, incl. idle.")
+
+
 def draw_chart(summary, path):
-    panels = [("p50", "P50 total time (s)"), ("p95", "P95 total time (s)"),
-              ("idle", "Warm containers idle, per video (s)")]
-    names = [row["policy"] for row in summary]
-    fig, axes = plt.subplots(1, 3, figsize=(11, 4), sharey=True)
+    panels = [("p50_s", "P50 total time (s)"), ("p95_s", "P95 total time (s)"),
+              ("idle_s_per_video", "Warm containers idle, per video (s)"),
+              ("utilization", "Utilization (busy / busy+idle)")]
+    names = [s["policy"] for s in summary]
+    colors = ["#a0a7b2" if n in ("none", "zero-delay") else "#f28e2b" if n == "orion"
+              else "#3a3a3a" if n == "oracle" else "#2c6fbb" for n in names]
+    fig, axes = plt.subplots(1, 4, figsize=(15, 4.5), sharey=True)
     for ax, (key, title) in zip(axes, panels):
-        values = [row[key] for row in summary]
-        bars = ax.barh(names, values, height=0.5, color="#2a78d6")
-        ax.bar_label(bars, fmt="%.1f", padding=3, fontsize=9, color="#52514e")
-        ax.set_title(title, fontsize=10, loc="left", color="#0b0b0b")
-        ax.invert_yaxis() if ax is axes[0] else None
-        ax.margins(x=0.15)
-        ax.tick_params(colors="#52514e", length=0)
+        bars = ax.barh(names, [s[key] for s in summary], height=0.6, color=colors)
+        ax.bar_label(bars, fmt="%.2f", padding=3, fontsize=8, color="#52514e")
+        ax.set_title(title, fontsize=10, loc="left")
+        ax.margins(x=0.2)
         ax.xaxis.set_visible(False)
+        ax.tick_params(length=0)
         for side in ("top", "right", "bottom", "left"):
             ax.spines[side].set_visible(False)
+    axes[0].invert_yaxis()
     fig.tight_layout()
     fig.savefig(path, dpi=150)
+
+
+def write_summary(summary, path):
+    with open(path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(summary[0]))
+        writer.writeheader()
+        writer.writerows(summary)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=50)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--policies", help="comma-separated names to run (default: all)")
+    parser.add_argument("--resume", action="store_true", help="skip results already saved")
+    parser.add_argument("--summary-only", action="store_true", help="just re-summarize the CSV")
     parser.add_argument("--out-dir", default=os.path.join(ROOT, "results"))
     args = parser.parse_args()
 
     policies = build_policies()
-    rows = run_all(policies, args.runs, args.seed)
+    if args.policies:
+        wanted = [w.strip() for w in args.policies.split(",")]
+        policies = [p for p in policies if p.name in wanted]
+    names = [p.name for p in policies]
 
     os.makedirs(args.out_dir, exist_ok=True)
-    with open(os.path.join(args.out_dir, "evaluation.csv"), "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
-        writer.writeheader()
-        writer.writerows(rows)
+    out_csv = os.path.join(args.out_dir, "evaluation.csv")
+    if not args.summary_only:
+        run_all(policies, make_inputs(args.runs, args.seed), out_csv, args.resume)
 
-    summary = summarize(rows, policies)
-    print(f"\n{'policy':<10}{'P50 (s)':>9}{'P95 (s)':>9}{'cold calls':>12}{'idle (s)':>10}{'wait (s)':>10}")
-    for row in summary:
-        print(f"{row['policy']:<10}{row['p50']:>9.2f}{row['p95']:>9.2f}{row['cold']:>12.1f}"
-              f"{row['idle']:>10.2f}{row['wait']:>10.2f}")
-
+    summary = summarize(load_rows(out_csv), names)
+    print_summary(summary)
+    write_summary(summary, os.path.join(args.out_dir, "evaluation_summary.csv"))
     chart = os.path.join(args.out_dir, "fig_evaluation.png")
     draw_chart(summary, chart)
-    print(f"\nSaved {os.path.join(args.out_dir, 'evaluation.csv')} and {chart}")
+    print(f"\nSaved {out_csv}, evaluation_summary.csv and {chart}")
 
 
 if __name__ == "__main__":
