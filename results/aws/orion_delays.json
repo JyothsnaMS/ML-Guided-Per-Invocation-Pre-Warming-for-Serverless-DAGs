@@ -1,0 +1,11 @@
+{
+  "delay_split_to_extract_s": 0.4,
+  "delay_extract_to_classify_s": 0.0,
+  "score_p95_util_per_ms": 0.0002839298654827893,
+  "est_p50_e2e_ms": 5009.0,
+  "est_p95_e2e_ms": 7003.0,
+  "est_mean_util": 0.7646014271236095,
+  "source": "our profiles (results/aws/profiles.csv)",
+  "init_extract_ms": 350,
+  "init_classify_ms": 4615
+}
