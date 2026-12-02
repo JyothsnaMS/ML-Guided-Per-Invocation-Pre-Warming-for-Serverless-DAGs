@@ -1,0 +1,4 @@
+run_id,mode,timestamp,forced_cold,video_seconds,chunks,e2e_ms,split_ms,split_cold,extract_max_ms,classify_max_ms,extract_cold_count,classify_cold_count
+cloud-1796234490-0,cloud,2026-12-02T12:01:30,True,173,2,14156,5849,True,1905,390,2,2
+cloud-1796234492-1,cloud,2026-12-02T12:01:32,False,16,4,2436,1008,False,269,399,0,0
+cloud-1796234497-2,cloud,2026-12-02T12:01:37,False,80,2,4194,2464,False,948,365,0,0
