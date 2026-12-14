@@ -10,17 +10,19 @@ Scored with 5-fold cross-validation: MAE, pinball loss, and coverage
 (how often the real Split time was at or below the prediction; ideally = tau).
 
 Usage:
-  python scripts/train_model.py results/profiles.csv
+  python scripts/train_model.py                      # newest profiles.csv in results/
+  python scripts/train_model.py results/runs/<run>/profiles.csv
   python scripts/train_model.py --synthetic 200      # test without real data
 
-Outputs: results/model_eval.csv, results/fig_model_quantiles.png,
-         results/fig_model_vs_static.png, models/split_q*.txt + split_offsets.json (trained on all rows)
+Outputs: model_eval.csv, fig_model_quantiles.png, fig_model_vs_static.png in a new
+         results/runs/<timestamp>_train/ folder; models/split_q*.txt + split_offsets.json (trained on all rows)
 """
 import argparse
 import csv
 import json
 import os
 import random
+import sys
 
 import lightgbm as lgb
 import matplotlib
@@ -30,6 +32,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from local.results import latest, new_run_dir, write_run_info  # noqa: E402
 FEATURES = ["video_seconds", "chunks"]
 TARGET = "split_ms"
 TAUS = [0.1, 0.3, 0.5, 0.7, 0.9]
@@ -108,10 +113,16 @@ def kfold(n, k=5, seed=42):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("csv", nargs="?", default=os.path.join(ROOT, "results", "profiles.csv"))
+    ap.add_argument("csv", nargs="?", help="profiles CSV (default: the newest one in results/)")
     ap.add_argument("--synthetic", type=int, default=0, help="use N fake rows instead of a CSV")
-    ap.add_argument("--out-dir", default=os.path.join(ROOT, "results"))
+    ap.add_argument("--out-dir", help="default: a new results/runs/<timestamp>_train/ folder")
     args = ap.parse_args()
+    if not args.synthetic:
+        args.csv = args.csv or latest("profiles.csv")
+    if not args.out_dir:
+        args.out_dir = new_run_dir("train")
+    os.makedirs(args.out_dir, exist_ok=True)
+    write_run_info(args.out_dir, args, {} if args.synthetic else {"profiles": args.csv})
 
     X, y = synthetic(args.synthetic) if args.synthetic else load_csv(args.csv)
     print(f"Rows: {len(y)}  ({'synthetic' if args.synthetic else args.csv})")

@@ -6,7 +6,8 @@ Step Functions:   python scripts/run_experiment.py --mode sfn --arn <StateMachin
 
 Options:
   --cold-every K   force a cold start before every K-th run (0 = never)
-  --out PATH       CSV file to append to (default results/profiles.csv)
+  --out PATH       CSV file to append to (default: profiles.csv in a new
+                   results/runs/<timestamp>_profile/ folder)
 """
 import argparse
 import csv
@@ -19,6 +20,8 @@ from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+from local.results import new_run_dir, write_run_info
 
 FUNCTION_NAMES = ["orion-split", "orion-extract", "orion-classify"]
 
@@ -134,10 +137,14 @@ def main():
     p.add_argument("--runs", type=int, default=20)
     p.add_argument("--cold-every", type=int, default=5)
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--out", default=os.path.join(ROOT, "results", "profiles.csv"))
+    p.add_argument("--out", help="CSV to append to (default: profiles.csv in a new timestamped folder)")
     args = p.parse_args()
     if args.mode == "sfn" and not args.arn:
         p.error("--arn is required in sfn mode")
+    if not args.out:
+        run_dir = new_run_dir("profile")
+        args.out = os.path.join(run_dir, "profiles.csv")
+        write_run_info(run_dir, args)
 
     if args.mode == "local":
         backend = LocalBackend()

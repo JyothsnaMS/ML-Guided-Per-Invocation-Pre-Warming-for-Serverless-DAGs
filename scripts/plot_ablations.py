@@ -1,6 +1,8 @@
 import argparse
 import csv
+import json
 import os
+import sys
 
 import matplotlib
 import numpy as np
@@ -9,6 +11,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from local.results import latest, new_run_dir, write_run_info  # noqa: E402
 
 ORANGE = "#f28e2b"
 BLUE = "#2c6fbb"
@@ -120,16 +125,28 @@ def key_numbers(summary):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results", default=os.path.join(ROOT, "results"))
+    parser.add_argument("--results", help="folder with evaluation_summary.csv "
+                        "(default: the newest one in results/)")
+    parser.add_argument("--out-dir", help="default: a new results/runs/<timestamp>_plots/ folder")
     args = parser.parse_args()
+    args.results = args.results or os.path.dirname(latest("evaluation_summary.csv"))
+    args.out_dir = args.out_dir or new_run_dir("plots")
+    os.makedirs(args.out_dir, exist_ok=True)
+    write_run_info(args.out_dir, args, {"evaluation": args.results})
+    print(f"Input: {os.path.relpath(args.results, ROOT)}")
 
     summary = read_csv(os.path.join(args.results, "evaluation_summary.csv"))
-    tradeoff_chart(summary, os.path.join(args.results, "fig_tradeoff.png"))
+    tradeoff_chart(summary, os.path.join(args.out_dir, "fig_tradeoff.png"))
     rows_path = os.path.join(args.results, "evaluation.csv")
-    if os.path.exists(rows_path):
-        idle_vs_length_chart(read_csv(rows_path), os.path.join(args.results, "fig_idle_vs_length.png"))
+    info_path = os.path.join(args.results, "run_info.json")
+    if not os.path.exists(rows_path) and os.path.exists(info_path):
+        # a --summary-only folder: the per-video rows are in the evaluation it summarized
+        with open(info_path) as f:
+            rows_path = os.path.join(ROOT, json.load(f).get("inputs", {}).get("evaluation", ""))
+    if os.path.isfile(rows_path):
+        idle_vs_length_chart(read_csv(rows_path), os.path.join(args.out_dir, "fig_idle_vs_length.png"))
     key_numbers(summary)
-    print(f"\nSaved fig_tradeoff.png and fig_idle_vs_length.png in {args.results}")
+    print(f"\nSaved fig_tradeoff.png and fig_idle_vs_length.png in {args.out_dir}")
 
 
 if __name__ == "__main__":

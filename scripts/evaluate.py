@@ -14,7 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from local.dag import HOLD_S, run_dag
-from local.policies import INIT_CLASSIFY_S, INIT_EXTRACT_S, build_policies
+from local.policies import INIT_CLASSIFY_S, INIT_EXTRACT_S, build_policies, input_paths
+from local.results import latest, new_run_dir, write_run_info
 from local.runtime import LocalLambda
 
 PRICE_PER_GB_S = 0.0000166667
@@ -70,8 +71,6 @@ def run_all(policies, inputs, out_csv, resume, mode="local"):
         with open(out_csv) as f:
             done = {(int(r["run"]), r["policy"]) for r in csv.DictReader(f)}
         print(f"Resuming: {len(done)} (video, policy) results already saved")
-    elif os.path.exists(out_csv):
-        os.remove(out_csv)
 
     new_file = not os.path.exists(out_csv)
     if mode == "cloud":
@@ -198,20 +197,48 @@ def main():
     parser.add_argument("--runs", type=int, default=50)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--policies", help="comma-separated names to run (default: all)")
-    parser.add_argument("--resume", action="store_true", help="skip results already saved")
+    parser.add_argument("--resume", action="store_true",
+                        help="continue the newest results/runs/*/evaluation.csv (or --out-dir's), "
+                             "skipping results already saved")
     parser.add_argument("--mode", choices=["local", "cloud"], default="local", help="local emulator or the real AWS Lambda functions")
-    parser.add_argument("--summary-only", action="store_true", help="just re-summarize the CSV")
-    parser.add_argument("--out-dir", default=os.path.join(ROOT, "results"))
+    parser.add_argument("--summary-only", action="store_true",
+                        help="re-summarize --eval-csv into a new folder, without running anything")
+    parser.add_argument("--eval-csv", help="with --summary-only: the evaluation.csv to summarize "
+                        "(default: the newest one in results/)")
+    parser.add_argument("--out-dir", help="folder to write to (default: a new results/runs/<timestamp>_evaluate/)")
+    parser.add_argument("--profiles", help="profiles.csv to use (default: the newest one in results/)")
+    parser.add_argument("--orion-delays", help="orion_delays.json to use (default: the newest one in results/)")
     args = parser.parse_args()
 
-    policies = build_policies()
+    profiles_csv, orion_json = input_paths(args.profiles, args.orion_delays)
+    print(f"Inputs: {os.path.relpath(profiles_csv, ROOT)}, {os.path.relpath(orion_json, ROOT)}")
+    policies = build_policies(profiles_csv=profiles_csv, orion_json=orion_json)
     if args.policies:
         wanted = [w.strip() for w in args.policies.split(",")]
         policies = [p for p in policies if p.name in wanted]
     names = [p.name for p in policies]
 
-    os.makedirs(args.out_dir, exist_ok=True)
-    out_csv = os.path.join(args.out_dir, "evaluation.csv")
+    if args.summary_only:
+        out_csv = args.eval_csv or latest("evaluation.csv")
+        args.out_dir = args.out_dir or new_run_dir("summary")
+        os.makedirs(args.out_dir, exist_ok=True)
+        write_run_info(args.out_dir, args, {"evaluation": out_csv})
+    elif args.resume:
+        if not args.out_dir:
+            found = latest("evaluation.csv", include_old=False)
+            if not found:
+                sys.exit("--resume: no results/runs/*/evaluation.csv to continue; pass --out-dir.")
+            args.out_dir = os.path.dirname(found)
+        out_csv = os.path.join(args.out_dir, "evaluation.csv")
+    else:
+        args.out_dir = args.out_dir or new_run_dir("evaluate")
+        os.makedirs(args.out_dir, exist_ok=True)
+        out_csv = os.path.join(args.out_dir, "evaluation.csv")
+        if os.path.exists(out_csv):
+            sys.exit(f"{out_csv} already exists. Use --resume to continue it, or leave out --out-dir "
+                     "to write to a new timestamped folder.")
+        write_run_info(args.out_dir, args, {"profiles": profiles_csv, "orion_delays": orion_json})
+    print(f"Results folder: {os.path.relpath(args.out_dir, ROOT)}")
     if not args.summary_only:
         run_all(policies, make_inputs(args.runs, args.seed), out_csv, args.resume, args.mode)
 

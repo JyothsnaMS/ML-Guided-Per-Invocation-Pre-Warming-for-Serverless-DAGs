@@ -1,11 +1,17 @@
 """Summarize a profiles CSV and draw the two skeleton charts.
 
-Usage: python scripts/summarize.py results/profiles.csv
+Usage: python scripts/summarize.py [path/to/profiles.csv]   (default: the newest one in results/)
+Charts go to a new results/runs/<timestamp>_summarize/ folder.
 """
 import csv
 import os
 import statistics as st
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from local.results import latest, new_run_dir, write_run_info  # noqa: E402
 
 import matplotlib
 matplotlib.use("Agg")
@@ -22,6 +28,7 @@ def load(path):
 
 
 def main(path):
+    print(f"Input: {path}")
     rows = load(path)
     cold = [r for r in rows if r["classify_cold_count"] > 0]
     warm = [r for r in rows if r["classify_cold_count"] == 0]
@@ -42,7 +49,8 @@ def main(path):
         print(f"Correlation(video_seconds, split_ms) = {st.correlation(xs, ys):.2f} "
               f"(close to 1 = Split time is predictable from the input)")
 
-    out_dir = os.path.dirname(path) or "."
+    out_dir = new_run_dir("summarize")
+    write_run_info(out_dir, inputs={"profiles": path})
 
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.boxplot([[r["after_split_ms"] / 1000 for r in warm] or [0],
@@ -65,4 +73,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "results/profiles.csv")
+    main(sys.argv[1] if len(sys.argv) > 1 else latest("profiles.csv"))

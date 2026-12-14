@@ -16,16 +16,20 @@ on every call with 10,000 runs, so its answer jitters
 
 Usage:
   python scripts/orion_delay_optimizer.py --orion-dir Orion-OSDI22/Prewarming_Optimizer/DAG_Delay_Optimizer/Video_prewarming_optimizer
-  python scripts/orion_delay_optimizer.py --csv results/profiles.csv --init-extract 350 --init-classify 4615
+  python scripts/orion_delay_optimizer.py --csv results/runs/<run>/profiles.csv --init-extract 350 --init-classify 4615
 """
 import argparse
 import csv
 import json
 import os
+import sys
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from local.results import new_run_dir, write_run_info  # noqa: E402
 
 
 # ---------------------------------------------------------------- inputs
@@ -114,8 +118,12 @@ def main():
     ap.add_argument("--init-extract", type=float, default=350, help="Extract cold-start time, ms (ORION: 350)")
     ap.add_argument("--init-classify", type=float, default=4615, help="Classify cold-start time, ms (ORION: 4615)")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", default=os.path.join(ROOT, "results", "orion_delays.json"))
+    ap.add_argument("--out", help="default: orion_delays.json in a new results/runs/<timestamp>_orion/ folder")
     args = ap.parse_args()
+    if not args.out:
+        run_dir = new_run_dir("orion")
+        args.out = os.path.join(run_dir, "orion_delays.json")
+        write_run_info(run_dir, args, {"profiles": args.csv} if args.csv else {})
 
     if args.orion_dir:
         split, extract, classify = load_orion(args.orion_dir)
