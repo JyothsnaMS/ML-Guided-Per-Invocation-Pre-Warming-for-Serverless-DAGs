@@ -12,10 +12,11 @@ Scored with 5-fold cross-validation: MAE, pinball loss, and coverage
 Usage:
   python scripts/train_model.py                      # newest profiles.csv in results/
   python scripts/train_model.py results/runs/<run>/profiles.csv
-  python scripts/train_model.py --synthetic 200      # test without real data
+  python scripts/train_model.py --synthetic 200      # test without real data (leaves models/ alone)
 
 Outputs: model_eval.csv, fig_model_quantiles.png, fig_model_vs_static.png in a new
-         results/runs/<timestamp>_train/ folder; models/split_q*.txt + split_offsets.json (trained on all rows)
+         results/runs/<timestamp>_train/ folder (with a copy of the models), and
+         models/split_q*.txt + split_offsets.json (trained on all rows)
 """
 import argparse
 import csv
@@ -23,6 +24,7 @@ import json
 import os
 import random
 import sys
+from datetime import datetime
 
 import lightgbm as lgb
 import matplotlib
@@ -199,19 +201,31 @@ def main():
     fig.tight_layout()
     fig.savefig(os.path.join(args.out_dir, "fig_model_vs_static.png"), dpi=150)
 
-    # ---- final models on all rows, for the Phase 4 controller
-    model_dir = os.path.join(ROOT, "models")
-    os.makedirs(model_dir, exist_ok=True)
+    # ---- final models on all rows, for the Phase 4 controller.
+    # Always kept in this run's folder; copied to models/ (what evaluate.py loads) unless synthetic.
+    model_dirs = [os.path.join(args.out_dir, "models")]
+    if not args.synthetic:
+        model_dirs.append(os.path.join(ROOT, "models"))
     offsets = {}
+    models = {}
     for t in TAUS:
-        model, offsets[str(t)] = fit_calibrated(X, y, t)
-        model.save_model(os.path.join(model_dir, f"split_q{t}.txt"))
-    fit(X, y, "regression").save_model(os.path.join(model_dir, "split_mean.txt"))
-    with open(os.path.join(model_dir, "split_offsets.json"), "w") as f:
-        json.dump(offsets, f, indent=2)   # controller: predict(X) + offsets[tau]
+        models[f"split_q{t}.txt"], offsets[str(t)] = fit_calibrated(X, y, t)
+    models["split_mean.txt"] = fit(X, y, "regression")
+    info = {"profiles": "synthetic" if args.synthetic else os.path.relpath(os.path.abspath(args.csv), ROOT),
+            "rows": int(len(y)), "trained": datetime.now().isoformat(timespec="seconds")}
+    for model_dir in model_dirs:
+        os.makedirs(model_dir, exist_ok=True)
+        for name, model in models.items():
+            model.save_model(os.path.join(model_dir, name))
+        with open(os.path.join(model_dir, "split_offsets.json"), "w") as f:
+            json.dump(offsets, f, indent=2)   # controller: predict(X) + offsets[tau]
+        with open(os.path.join(model_dir, "training_info.json"), "w") as f:
+            json.dump(info, f, indent=2)
 
     print(f"\nSaved: {args.out_dir}/model_eval.csv, fig_model_quantiles.png, fig_model_vs_static.png")
-    print(f"Models: {model_dir}/split_q0.5.txt, split_q0.7.txt, split_q0.9.txt, split_mean.txt, split_offsets.json")
+    print(f"Models: {', '.join(model_dirs)} (split_q*.txt, split_mean.txt, split_offsets.json)")
+    if args.synthetic:
+        print("Synthetic data: models/ was NOT changed.")
 
 
 if __name__ == "__main__":

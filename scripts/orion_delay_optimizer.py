@@ -130,7 +130,7 @@ def main():
         source = f"ORION distributions ({args.orion_dir})"
     else:
         split, extract, classify = load_profiles(args.csv, warm_only=not args.include_cold)
-        source = f"our profiles ({args.csv})"
+        source = f"our profiles ({os.path.relpath(os.path.abspath(args.csv), ROOT)})"
 
     print(f"Input: {source}")
     print(f"  Split    median {np.median(split):7.0f} ms   ({len(split)} samples)")

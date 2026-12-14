@@ -1,3 +1,4 @@
-boto3
-matplotlib
-lightgbm
+boto3==1.43.123
+lightgbm==4.7.0
+matplotlib==3.11.2
+numpy==2.5.4

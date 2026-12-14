@@ -1,5 +1,6 @@
 import argparse
 import csv
+import json
 import os
 import random
 import sys
@@ -192,6 +193,27 @@ def write_summary(summary, path):
         writer.writerows(summary)
 
 
+def check_inputs(profiles_csv, orion_json):
+    """Warn when ORION's delays, the ML models and Extract's typical time come from different profiles."""
+    profiles = os.path.relpath(os.path.abspath(profiles_csv), ROOT)
+    info_path = os.path.join(ROOT, "models", "training_info.json")
+    trained_on = None
+    if os.path.exists(info_path):
+        with open(info_path) as f:
+            trained_on = json.load(f).get("profiles")
+    with open(orion_json) as f:
+        orion_source = json.load(f).get("source", "")
+    print(f"ML models trained on: {trained_on or 'unknown (no models/training_info.json)'}")
+    print(f"ORION delays from:    {orion_source or 'unknown'}")
+    if trained_on and trained_on != profiles:
+        print(f"WARNING: the ML models were trained on {trained_on}, but --profiles is {profiles}.")
+    orion_profiles = orion_source.partition("(")[2].rstrip(")").replace("\\", "/")
+    if orion_profiles.startswith("/"):
+        orion_profiles = os.path.relpath(orion_profiles, ROOT)
+    if orion_source.startswith("our profiles") and orion_profiles != profiles:
+        print(f"WARNING: the ORION delays come from {orion_profiles}, but --profiles is {profiles}.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=50)
@@ -212,6 +234,7 @@ def main():
 
     profiles_csv, orion_json = input_paths(args.profiles, args.orion_delays)
     print(f"Inputs: {os.path.relpath(profiles_csv, ROOT)}, {os.path.relpath(orion_json, ROOT)}")
+    check_inputs(profiles_csv, orion_json)
     policies = build_policies(profiles_csv=profiles_csv, orion_json=orion_json)
     if args.policies:
         wanted = [w.strip() for w in args.policies.split(",")]
