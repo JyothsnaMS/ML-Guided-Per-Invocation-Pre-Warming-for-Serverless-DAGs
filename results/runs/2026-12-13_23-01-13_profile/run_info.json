@@ -1,0 +1,13 @@
+{
+  "started": "2026-12-13T23:01:13",
+  "command": "scripts/run_experiment.py --mode local --runs 200 --cold-every 5",
+  "args": {
+    "mode": "local",
+    "arn": null,
+    "runs": 200,
+    "cold_every": 5,
+    "seed": 42,
+    "out": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-13_23-01-13_profile/profiles.csv"
+  },
+  "inputs": {}
+}

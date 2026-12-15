@@ -1,0 +1,11 @@
+{
+  "started": "2026-12-14T16:57:13",
+  "command": "scripts/plot_ablations.py --results results/runs/2026-12-13_23-24-52_evaluate",
+  "args": {
+    "results": "results/runs/2026-12-13_23-24-52_evaluate",
+    "out_dir": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-14_16-57-13_plots"
+  },
+  "inputs": {
+    "evaluation": "results/runs/2026-12-13_23-24-52_evaluate"
+  }
+}

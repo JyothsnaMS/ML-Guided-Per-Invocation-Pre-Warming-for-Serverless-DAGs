@@ -1,0 +1,8 @@
+{
+  "started": "2026-12-14T17:10:03",
+  "command": "scripts/summarize.py results/runs/2026-12-14_16-58-00_profile/profiles.csv",
+  "args": {},
+  "inputs": {
+    "profiles": "results/runs/2026-12-14_16-58-00_profile/profiles.csv"
+  }
+}

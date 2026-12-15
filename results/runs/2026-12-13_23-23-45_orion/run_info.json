@@ -1,0 +1,16 @@
+{
+  "started": "2026-12-13T23:23:45",
+  "command": "scripts/orion_delay_optimizer.py --csv results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+  "args": {
+    "orion_dir": null,
+    "csv": "results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+    "include_cold": false,
+    "init_extract": 350,
+    "init_classify": 4615,
+    "seed": 0,
+    "out": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-13_23-23-45_orion/orion_delays.json"
+  },
+  "inputs": {
+    "profiles": "results/runs/2026-12-13_23-01-13_profile/profiles.csv"
+  }
+}

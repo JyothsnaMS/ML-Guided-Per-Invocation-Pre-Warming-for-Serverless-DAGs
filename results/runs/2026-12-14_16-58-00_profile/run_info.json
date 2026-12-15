@@ -1,0 +1,13 @@
+{
+  "started": "2026-12-14T16:58:00",
+  "command": "scripts/run_experiment.py --mode cloud --runs 100 --cold-every 5",
+  "args": {
+    "mode": "cloud",
+    "arn": null,
+    "runs": 100,
+    "cold_every": 5,
+    "seed": 42,
+    "out": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-14_16-58-00_profile/profiles.csv"
+  },
+  "inputs": {}
+}

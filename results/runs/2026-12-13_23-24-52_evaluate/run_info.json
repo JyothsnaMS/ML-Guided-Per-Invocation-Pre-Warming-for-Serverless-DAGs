@@ -1,0 +1,20 @@
+{
+  "started": "2026-12-13T23:24:52",
+  "command": "scripts/evaluate.py --mode local --runs 200 --profiles results/runs/2026-12-13_23-01-13_profile/profiles.csv --orion-delays results/runs/2026-12-13_23-23-45_orion/orion_delays.json",
+  "args": {
+    "runs": 200,
+    "seed": 7,
+    "policies": null,
+    "resume": false,
+    "mode": "local",
+    "summary_only": false,
+    "eval_csv": null,
+    "out_dir": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-13_23-24-52_evaluate",
+    "profiles": "results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+    "orion_delays": "results/runs/2026-12-13_23-23-45_orion/orion_delays.json"
+  },
+  "inputs": {
+    "profiles": "results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+    "orion_delays": "results/runs/2026-12-13_23-23-45_orion/orion_delays.json"
+  }
+}

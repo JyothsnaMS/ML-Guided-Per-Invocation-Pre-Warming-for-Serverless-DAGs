@@ -1,0 +1,20 @@
+{
+  "started": "2026-12-14T17:11:59",
+  "command": "scripts/evaluate.py --mode cloud --runs 50 --policies none,zero-delay,orion,oracle,ml q0.1,ml q0.5 --profiles results/runs/2026-12-13_23-01-13_profile/profiles.csv --orion-delays results/runs/2026-12-13_23-23-45_orion/orion_delays.json",
+  "args": {
+    "runs": 50,
+    "seed": 7,
+    "policies": "none,zero-delay,orion,oracle,ml q0.1,ml q0.5",
+    "resume": false,
+    "mode": "cloud",
+    "summary_only": false,
+    "eval_csv": null,
+    "out_dir": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-14_17-11-59_evaluate",
+    "profiles": "results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+    "orion_delays": "results/runs/2026-12-13_23-23-45_orion/orion_delays.json"
+  },
+  "inputs": {
+    "profiles": "results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+    "orion_delays": "results/runs/2026-12-13_23-23-45_orion/orion_delays.json"
+  }
+}

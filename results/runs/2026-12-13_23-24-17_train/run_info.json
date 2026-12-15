@@ -1,0 +1,12 @@
+{
+  "started": "2026-12-13T23:24:17",
+  "command": "scripts/train_model.py results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+  "args": {
+    "csv": "results/runs/2026-12-13_23-01-13_profile/profiles.csv",
+    "synthetic": 0,
+    "out_dir": "/Users/jyothsnams/Desktop/Projects/MastersProject/CSCI5144/ML-Guided-Per-Invocation-Pre-Warming-for-Serverless-DAGs/results/runs/2026-12-13_23-24-17_train"
+  },
+  "inputs": {
+    "profiles": "results/runs/2026-12-13_23-01-13_profile/profiles.csv"
+  }
+}

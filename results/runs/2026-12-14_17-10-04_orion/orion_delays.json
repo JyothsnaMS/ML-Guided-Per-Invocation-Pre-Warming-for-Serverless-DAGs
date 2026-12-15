@@ -1,0 +1,11 @@
+{
+  "delay_split_to_extract_s": 0.3,
+  "delay_extract_to_classify_s": 3.3,
+  "score_p95_util_per_ms": 0.00046470241705361327,
+  "est_p50_e2e_ms": 8292.0,
+  "est_p95_e2e_ms": 8312.0,
+  "est_mean_util": 1.235028327462961,
+  "source": "our profiles (results/runs/2026-12-14_16-58-00_profile/profiles.csv)",
+  "init_extract_ms": 350,
+  "init_classify_ms": 4615
+}
